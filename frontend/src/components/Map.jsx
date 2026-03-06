@@ -15,14 +15,17 @@ const INITIAL_VIEW_STATE = {
 const BASEMAP_STYLE =
   "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 
-export default function MapComponent({ geojson, activeLayer, config, onHover, districtOverlay }) {
+export default function MapComponent({ geojson, activeLayer, config, onHover, districtOverlay, showCityLabels }) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const deckRef = useRef(null);
   const [districtGeojson, setDistrictGeojson] = useState(null);
   const districtCacheRef = useRef({});
+  const labelLayerIdsRef = useRef([]);
+  const mapReadyRef = useRef(false);
 
-  // Initialize MapLibre basemap
+  // Initialize MapLibre basemap — placed ABOVE Deck.gl with pointer-events:none
+  // so labels render on top but don't block interaction
   useEffect(() => {
     if (mapRef.current || !mapContainerRef.current) return;
 
@@ -31,15 +34,48 @@ export default function MapComponent({ geojson, activeLayer, config, onHover, di
       style: BASEMAP_STYLE,
       center: [INITIAL_VIEW_STATE.longitude, INITIAL_VIEW_STATE.latitude],
       zoom: INITIAL_VIEW_STATE.zoom,
-      interactive: false, // Deck.gl handles interaction
+      interactive: false,
+      attributionControl: false,
     });
+
+    map.on("style.load", () => {
+      // Identify all label/symbol layers and hide non-label layers
+      const layers = map.getStyle().layers;
+      const labelIds = [];
+      for (const layer of layers) {
+        if (layer.type === "symbol") {
+          labelIds.push(layer.id);
+          // Bold white halo for contrast over choropleth
+          map.setPaintProperty(layer.id, "text-color", "#000000");
+          map.setPaintProperty(layer.id, "text-halo-color", "#ffffff");
+          map.setPaintProperty(layer.id, "text-halo-width", 2);
+          // Start hidden
+          map.setLayoutProperty(layer.id, "visibility", "none");
+        } else {
+          map.setLayoutProperty(layer.id, "visibility", "none");
+        }
+      }
+      labelLayerIdsRef.current = labelIds;
+      mapReadyRef.current = true;
+    });
+
     mapRef.current = map;
 
     return () => {
       map.remove();
       mapRef.current = null;
+      mapReadyRef.current = false;
     };
   }, []);
+
+  // Toggle label visibility when showCityLabels changes
+  useEffect(() => {
+    if (!mapReadyRef.current || !mapRef.current) return;
+    const vis = showCityLabels ? "visible" : "none";
+    for (const id of labelLayerIdsRef.current) {
+      mapRef.current.setLayoutProperty(id, "visibility", vis);
+    }
+  }, [showCityLabels]);
 
   // Fetch district boundary geometry on overlay change
   useEffect(() => {
@@ -90,7 +126,7 @@ export default function MapComponent({ geojson, activeLayer, config, onHover, di
         lineWidthMinPixels: 0.5,
         onHover: handleHover,
         updateTriggers: {
-          getFillColor: [activeLayer],
+          getFillColor: [activeLayer, config],
         },
       }),
     ];
@@ -113,11 +149,10 @@ export default function MapComponent({ geojson, activeLayer, config, onHover, di
     return result;
   }, [geojson, activeLayer, config, handleHover, districtGeojson, districtOverlay]);
 
-  // Sync Deck.gl view state to MapLibre basemap
+  // Sync Deck.gl view state to MapLibre
   const onViewStateChange = useCallback(({ viewState }) => {
-    const map = mapRef.current;
-    if (map) {
-      map.jumpTo({
+    if (mapRef.current) {
+      mapRef.current.jumpTo({
         center: [viewState.longitude, viewState.latitude],
         zoom: viewState.zoom,
         bearing: viewState.bearing,
@@ -128,12 +163,7 @@ export default function MapComponent({ geojson, activeLayer, config, onHover, di
 
   return (
     <div style={{ position: "relative", width: "100%", height: "100%" }}>
-      {/* MapLibre basemap */}
-      <div
-        ref={mapContainerRef}
-        style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }}
-      />
-      {/* Deck.gl overlay */}
+      {/* Deck.gl with choropleth + district overlays */}
       <DeckGL
         ref={deckRef}
         initialViewState={INITIAL_VIEW_STATE}
@@ -141,6 +171,18 @@ export default function MapComponent({ geojson, activeLayer, config, onHover, di
         layers={layers}
         onViewStateChange={onViewStateChange}
         style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%" }}
+      />
+      {/* MapLibre labels-only overlay on top of Deck.gl */}
+      <div
+        ref={mapContainerRef}
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: "100%",
+          height: "100%",
+          pointerEvents: "none",
+        }}
       />
     </div>
   );

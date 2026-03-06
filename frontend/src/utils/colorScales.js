@@ -40,6 +40,18 @@ function divergingParty(repPct, demPct) {
   return lerpColor(purple, red, t);
 }
 
+/** Diverging: Blue ↔ White ↔ Red based on (rep_pct - dem_pct). */
+function divergingPartyBWR(repPct, demPct) {
+  if (repPct == null || demPct == null) return [200, 200, 200, 160];
+  const margin = repPct - demPct;
+  const t = Math.max(-1, Math.min(1, margin / 60));
+  const blue = [30, 80, 220];
+  const white = [255, 255, 255];
+  const red = [220, 50, 30];
+  if (t < 0) return lerpColor(blue, white, 1 + t);
+  return lerpColor(white, red, t);
+}
+
 /** Sequential: light yellow → dark green. value in [0, max]. */
 function sequentialGreen(value, max = 100) {
   if (value == null) return [200, 200, 200, 160];
@@ -78,6 +90,19 @@ export const LAYER_CONFIGS = {
   },
   registration: {
     label: "Party Registration",
+    colorSchemes: {
+      purple: {
+        label: "Blue-Purple-Red",
+        getColor: (props) => divergingParty(props.rep_pct, props.dem_pct),
+        legendColors: [[30, 80, 220], [160, 100, 180], [220, 50, 30]],
+      },
+      bwr: {
+        label: "Blue-White-Red",
+        getColor: (props) => divergingPartyBWR(props.rep_pct, props.dem_pct),
+        legendColors: [[30, 80, 220], [255, 255, 255], [220, 50, 30]],
+      },
+    },
+    defaultColorScheme: "purple",
     getColor: (props) => divergingParty(props.rep_pct, props.dem_pct),
     legendType: "diverging",
     legendLabels: ["D +60", "Even", "R +60"],
@@ -91,9 +116,29 @@ export const LAYER_CONFIGS = {
   },
   turnout: {
     label: "Voter Turnout",
+    colorSchemes: {
+      full: {
+        label: "Full Range (0–100%)",
+        getColor: (props) => sequentialGreen(props.overall_turnout, 100),
+        legendColors: [[255, 255, 220], [128, 180, 138], [0, 104, 55]],
+        legendLabels: ["0%", "50%", "100%"],
+      },
+      stretched: {
+        label: "Stretched (65–95%)",
+        getColor: (props) => {
+          const v = props.overall_turnout;
+          if (v == null) return [200, 200, 200, 160];
+          const t = Math.max(0, Math.min(1, (v - 65) / 30));
+          return lerpColor([255, 255, 220], [0, 104, 55], t);
+        },
+        legendColors: [[255, 255, 220], [128, 180, 138], [0, 104, 55]],
+        legendLabels: ["65%", "80%", "95%"],
+      },
+    },
+    defaultColorScheme: "stretched",
     getColor: (props) => sequentialGreen(props.overall_turnout, 100),
     legendType: "sequential",
-    legendLabels: ["0%", "50%", "100%"],
+    legendLabels: ["65%", "80%", "95%"],
     legendColors: [[255, 255, 220], [128, 180, 138], [0, 104, 55]],
     tooltipFields: [
       { key: "overall_turnout", label: "Overall", fmt: (v) => `${v}%` },
@@ -101,6 +146,18 @@ export const LAYER_CONFIGS = {
       { key: "dem_turnout", label: "Dem Turnout", fmt: (v) => `${v}%` },
       { key: "una_turnout", label: "Unaff Turnout", fmt: (v) => `${v}%` },
       { key: "total_registered", label: "Registered", fmt: (v) => v?.toLocaleString() },
+    ],
+  },
+  "vap-turnout": {
+    label: "Eligible Pop. Turnout",
+    getColor: (props) => sequentialGreen(props.vap_turnout, 100),
+    legendType: "sequential",
+    legendLabels: ["0%", "50%", "100%"],
+    legendColors: [[255, 255, 220], [128, 180, 138], [0, 104, 55]],
+    tooltipFields: [
+      { key: "vap_turnout", label: "VAP Turnout", fmt: (v) => `${v}%` },
+      { key: "total_votes", label: "Votes Cast", fmt: (v) => v?.toLocaleString() },
+      { key: "pop_18_plus", label: "Pop 18+", fmt: (v) => v?.toLocaleString() },
     ],
   },
   demographics: {

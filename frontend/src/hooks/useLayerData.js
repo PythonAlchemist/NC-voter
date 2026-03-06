@@ -43,7 +43,7 @@ export function useLayerData(activeLayer, layerParams) {
     if (activeLayer === "swing") {
       params.set("year1", layerParams.year1);
       params.set("year2", layerParams.year2);
-    } else if (activeLayer === "turnout") {
+    } else if (activeLayer === "turnout" || activeLayer === "vap-turnout") {
       params.set("year", layerParams.year);
     }
 

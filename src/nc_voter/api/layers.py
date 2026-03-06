@@ -209,6 +209,94 @@ def turnout_layer(
     ]
 
 
+@router.get("/layers/vap-turnout")
+def vap_turnout_layer(
+    year: int = Query(default=2024, description="Election year"),
+):
+    """Per-VTD turnout as percentage of voting age population (18+)."""
+    con = get_db()
+    election_date = GENERAL_ELECTIONS.get(year)
+    contest_name = PRESIDENTIAL_CONTESTS.get(year)
+    if not election_date or not contest_name:
+        return []
+
+    sql = f"""
+        WITH real_votes AS (
+            SELECT
+                '37' || pc.county_fips || pc.vtdst20 AS geoid,
+                pc.county_fips,
+                SUM(er.total_votes) AS total_votes
+            FROM election_results er
+            JOIN county_geo cg ON UPPER(cg.NAME) = er.county
+            JOIN precinct_crosswalk pc ON cg.COUNTYFP = pc.county_fips AND er.precinct = pc.precinct
+            WHERE er.election_date = '{election_date}'
+              AND er.contest_name = '{contest_name}'
+              AND (er.real_precinct = 'Y' OR er.real_precinct IS NULL)
+            GROUP BY pc.county_fips, pc.vtdst20
+        ),
+        county_real AS (
+            SELECT county_fips, SUM(total_votes) AS real_total
+            FROM real_votes GROUP BY county_fips
+        ),
+        county_all AS (
+            SELECT cg.COUNTYFP AS county_fips, SUM(er.total_votes) AS all_total
+            FROM election_results er
+            JOIN county_geo cg ON UPPER(cg.NAME) = er.county
+            WHERE er.election_date = '{election_date}'
+              AND er.contest_name = '{contest_name}'
+            GROUP BY cg.COUNTYFP
+        ),
+        county_nonreal AS (
+            SELECT ca.county_fips,
+                   ca.all_total - cr.real_total AS nonreal_votes,
+                   cr.real_total
+            FROM county_all ca
+            JOIN county_real cr ON ca.county_fips = cr.county_fips
+            WHERE cr.real_total > 0
+        ),
+        vtd_with_vap AS (
+            SELECT rv.geoid, rv.county_fips, rv.total_votes AS precinct_votes,
+                   vap.pop_18_plus
+            FROM real_votes rv
+            JOIN vtd_vap vap ON rv.geoid = vap.geoid
+            WHERE vap.pop_18_plus > 0
+        ),
+        county_vtd_vap AS (
+            SELECT county_fips, SUM(pop_18_plus) AS county_vap
+            FROM vtd_with_vap GROUP BY county_fips
+        ),
+        allocated AS (
+            SELECT vv.geoid,
+                   vv.precinct_votes
+                     + ROUND(cn.nonreal_votes * 1.0 * vv.pop_18_plus / cv.county_vap) AS total_votes,
+                   vv.pop_18_plus
+            FROM vtd_with_vap vv
+            JOIN county_nonreal cn ON vv.county_fips = cn.county_fips
+            JOIN county_vtd_vap cv ON vv.county_fips = cv.county_fips
+        )
+        SELECT
+            COALESCE(a.geoid, vap.geoid) AS geoid,
+            COALESCE(a.total_votes, 0) AS total_votes,
+            vap.pop_18_plus,
+            LEAST(GREATEST(ROUND(100.0 * COALESCE(a.total_votes, 0) / vap.pop_18_plus, 1), 0), 100.0) AS vap_turnout
+        FROM vtd_vap vap
+        LEFT JOIN allocated a ON vap.geoid = a.geoid
+        WHERE vap.pop_18_plus > 0
+        ORDER BY vap.geoid
+    """
+
+    rows = con.execute(sql).fetchall()
+    return [
+        {
+            "geoid": r[0],
+            "total_votes": r[1],
+            "pop_18_plus": r[2],
+            "vap_turnout": r[3],
+        }
+        for r in rows
+    ]
+
+
 @router.get("/layers/demographics")
 def demographics_layer():
     """Per-VTD demographics from ACS tract data via spatial overlay."""

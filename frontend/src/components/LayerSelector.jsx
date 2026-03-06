@@ -3,7 +3,8 @@ import React from "react";
 const LAYERS = [
   { id: "swing", label: "Presidential Swing" },
   { id: "registration", label: "Party Registration" },
-  { id: "turnout", label: "Voter Turnout" },
+  { id: "turnout", label: "Registered Turnout" },
+  { id: "vap-turnout", label: "Eligible Pop. Turnout" },
   { id: "demographics", label: "Demographics" },
 ];
 
@@ -34,7 +35,7 @@ const selectStyle = {
   marginTop: 4,
 };
 
-export default function LayerSelector({ activeLayer, onLayerChange, layerParams, onParamsChange, districtOverlay, onDistrictOverlayChange }) {
+export default function LayerSelector({ activeLayer, onLayerChange, layerParams, onParamsChange, districtOverlay, onDistrictOverlayChange, colorSchemes, activeColorScheme, onColorSchemeChange, showCityLabels, onShowCityLabelsChange }) {
   return (
     <div style={panelStyle}>
       <div style={{ fontWeight: 600, marginBottom: 8 }}>Layer</div>
@@ -91,7 +92,7 @@ export default function LayerSelector({ activeLayer, onLayerChange, layerParams,
         </div>
       )}
 
-      {activeLayer === "turnout" && (
+      {(activeLayer === "turnout" || activeLayer === "vap-turnout") && (
         <div style={{ marginTop: 10, borderTop: "1px solid #eee", paddingTop: 8 }}>
           <div style={{ fontSize: 12, color: "#666" }}>Election year</div>
           <select
@@ -107,6 +108,33 @@ export default function LayerSelector({ activeLayer, onLayerChange, layerParams,
           </select>
         </div>
       )}
+
+      {colorSchemes && (
+        <div style={{ marginTop: 10, borderTop: "1px solid #eee", paddingTop: 8 }}>
+          <div style={{ fontSize: 12, color: "#666" }}>Color scheme</div>
+          <select
+            value={activeColorScheme || ""}
+            onChange={(e) => onColorSchemeChange(e.target.value)}
+            style={selectStyle}
+          >
+            {Object.entries(colorSchemes).map(([key, scheme]) => (
+              <option key={key} value={key}>{scheme.label}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div style={{ marginTop: 10, borderTop: "1px solid #eee", paddingTop: 8 }}>
+        <label style={{ display: "block", cursor: "pointer", padding: "3px 0" }}>
+          <input
+            type="checkbox"
+            checked={showCityLabels}
+            onChange={(e) => onShowCityLabelsChange(e.target.checked)}
+            style={{ marginRight: 6 }}
+          />
+          City Names
+        </label>
+      </div>
 
       <div style={{ marginTop: 10, borderTop: "1px solid #eee", paddingTop: 8 }}>
         <div style={{ fontWeight: 600, marginBottom: 6 }}>District Boundaries</div>

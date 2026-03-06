@@ -35,6 +35,8 @@ VARIABLES = [
     "B17001_002E",  # Below poverty
     # Median age (B01002)
     "B01002_001E",
+    # Population 18+ (B09021)
+    "B09021_001E",
     # Name
     "NAME",
 ]
@@ -137,6 +139,7 @@ def _enrich(rows: list[dict], geo_type: str) -> list[dict]:
         )
 
         d["median_age"] = _safe_float(row.get("B01002_001E"))
+        d["pop_18_plus"] = _safe_int(row.get("B09021_001E"))
 
         enriched.append(d)
     return enriched

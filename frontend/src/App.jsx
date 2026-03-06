@@ -13,10 +13,22 @@ export default function App() {
   const [layerParams, setLayerParams] = useState({ year1: 2020, year2: 2024, year: 2024 });
   const [hoverInfo, setHoverInfo] = useState(null);
   const [districtOverlay, setDistrictOverlay] = useState(null);
+  const [colorScheme, setColorScheme] = useState(null);
+  const [showCityLabels, setShowCityLabels] = useState(false);
 
   const { geojson, loading, error } = useLayerData(activeLayer, layerParams);
 
-  const config = LAYER_CONFIGS[activeLayer];
+  const baseConfig = LAYER_CONFIGS[activeLayer];
+  const schemes = baseConfig?.colorSchemes;
+  const activeScheme = colorScheme && schemes?.[colorScheme] ? colorScheme : baseConfig?.defaultColorScheme;
+  const config = schemes && activeScheme
+    ? {
+        ...baseConfig,
+        getColor: schemes[activeScheme].getColor,
+        legendColors: schemes[activeScheme].legendColors,
+        ...(schemes[activeScheme].legendLabels && { legendLabels: schemes[activeScheme].legendLabels }),
+      }
+    : baseConfig;
 
   return (
     <div style={{ width: "100%", height: "100%", position: "relative" }}>
@@ -26,6 +38,7 @@ export default function App() {
         config={config}
         onHover={setHoverInfo}
         districtOverlay={districtOverlay}
+        showCityLabels={showCityLabels}
       />
 
       <div
@@ -46,6 +59,11 @@ export default function App() {
           onParamsChange={setLayerParams}
           districtOverlay={districtOverlay}
           onDistrictOverlayChange={setDistrictOverlay}
+          colorSchemes={schemes}
+          activeColorScheme={activeScheme}
+          onColorSchemeChange={setColorScheme}
+          showCityLabels={showCityLabels}
+          onShowCityLabelsChange={setShowCityLabels}
         />
         <Legend config={config} />
       </div>
